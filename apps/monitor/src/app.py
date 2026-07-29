@@ -471,7 +471,7 @@ class OpenFactoryMonitorApp(OpenFactoryFastAPIApp):
 
 
 app = OpenFactoryMonitorApp(
-    ksqlClient=KSQLDBClient(os.getenv("KSQLDB_URL", "http://localhost:8088")),
+    ksqlClient=KSQLDBClient(os.getenv("KSQLDB_URL", "http://localhost:8088"), max_requests_per_connection=100),
     bootstrap_servers=os.getenv("KAFKA_BROKER", "localhost:9092"),
     loglevel=os.getenv("LOG_LEVEL", "INFO")
 )
