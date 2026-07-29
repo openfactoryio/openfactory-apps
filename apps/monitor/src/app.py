@@ -418,10 +418,10 @@ class OpenFactoryMonitorApp(OpenFactoryFastAPIApp):
             metrics.OPCUA_GATEWAY_LATENCY.set(opcua_gateway_latency)
             metrics.OPCUA_KAFKA_LATENCY.set(opcua_kafka_latency)
 
-        self.latency_data = []
-        self.cmd_latency_data = []
-        self.opcua_latency_data = []
-        self.shdr_latency_data = []
+        self.latency_data.clear()
+        self.cmd_latency_data.clear()
+        self.opcua_latency_data.clear()
+        self.shdr_latency_data.clear()
 
     async def update_metrics(self):
         """
