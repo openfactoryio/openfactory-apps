@@ -13,7 +13,7 @@
 
 apps:
 
-  cnc-hmi-app:
+  api-app:
     uuid: OPENFACTORY-API
     image: openfactory-api
     environment:
