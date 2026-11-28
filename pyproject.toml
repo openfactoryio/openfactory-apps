@@ -3,7 +3,7 @@ name = "openfactory-apps"
 version = "0.6.0"
 description = "Collection of OpenFactory Apps"
 requires-python = ">=3.12"
-dependencies = ["OpenFactory @ git+https://github.com/openfactoryio/openfactory-core.git@main"]
+dependencies = ["openfactory[fastapi] @ git+https://github.com/openfactoryio/openfactory-core.git@main"]
 
 [project.optional-dependencies]
 dev = [
