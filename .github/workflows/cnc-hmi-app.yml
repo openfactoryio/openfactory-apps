@@ -1,9 +1,9 @@
 name: Create CNC-HMI Docker image on GitHub Container Registry
 
 on:
-  release:
-    types:
-      - created
+  # release:
+  #   types:
+  #     - created
   workflow_dispatch:
 
 permissions:
