@@ -14,7 +14,9 @@
   "customizations": {
     "vscode": {
       "settings": {
-        "terminal.integrated.shell.linux": "/bin/bash"
+        "terminal.integrated.shell.linux": "/bin/bash",
+        "python.defaultInterpreterPath": "/usr/local/bin/python",
+        "python.terminal.activateEnvironment": false
       },
       "extensions": [
         "ms-python.python",
@@ -22,9 +24,7 @@
       ]
     }
   },
-  "forwardPorts": [
-    80
-  ],
+  "forwardPorts": [80],
   "portsAttributes": {
     "80": {
       "label": "Traefik",
@@ -34,5 +34,5 @@
   "containerEnv": {
     "OPENFACTORY_UNS_SCHEMA": "/workspaces/openfactory-apps/.devcontainer/uns.yml"
   },
-  "postCreateCommand": ".devcontainer/postStartScript.sh"
+  "postCreateCommand": "/usr/local/bin/python -m pip install -e '.[dev]'"
 }
