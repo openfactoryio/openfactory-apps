@@ -1,0 +1,15 @@
+{
+    "python.defaultInterpreterPath": "/usr/local/bin/python",
+    "python.testing.cwd": "${workspaceFolder}",
+    "python.testing.unittestEnabled": true,
+    "python.testing.pytestEnabled": false,
+    "python.testing.unittestArgs": [
+        "-v",
+        "-s",
+        "tests",
+        "-p",
+        "test_*.py",
+        "-t",
+        "."
+    ]
+}
