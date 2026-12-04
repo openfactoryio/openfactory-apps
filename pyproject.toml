@@ -1,23 +1,38 @@
+[build-system]
+requires = ["setuptools>=84.0.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "openfactory-apps"
-version = "0.6.7"
-description = "Collection of OpenFactory Apps"
+version = "0.6.8rc1"
+description = "Collection of OpenFactory applications"
 requires-python = ">=3.12"
-dependencies = ["openfactory[fastapi] @ git+https://github.com/openfactoryio/openfactory-core.git@main"]
+
+dependencies = [
+    # OpenFactory framework (web framework versions are managed by Core)
+    "openfactory[fastapi,flask,streamlit] @ git+https://github.com/openfactoryio/openfactory-core.git@v0.6.8rc1",
+
+    # Industrial communication
+    "asyncua>=2.1.0,<3.0",
+
+    # CNC HMI
+    "flask-sqlalchemy>=3.1.1,<4.0",
+    "flask-admin>=2.2.1,<3.0",
+    "flask-login>=0.6.3,<1.0",
+    "flask-wtf>=1.3.0,<2.0",
+]
 
 [project.optional-dependencies]
 dev = [
-    "pytest",
-    "flake8",
-    "tomlkit",
-    "flask",
-    "fastapi",
-    "asyncua",
-]
+    # Testing
+    "pytest>=9.2.0,<10.0",
 
-[build-system]
-requires = ["setuptools>=61.0"]
-build-backend = "setuptools.build_meta"
+    # Code quality
+    "flake8>=7.5.0,<8.0",
+
+    # Release management
+    "tomlkit>=0.15.3,<1.0",
+]
 
 [tool.setuptools.packages]
 find = { where = ["."], include = ["apps", "apps.*"] }
