@@ -18,11 +18,11 @@ RUN apt-get update && apt-get install -y git
 RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
-# Install dependencies
+# Install dependencies (keep asyncua consistent with pyproject.toml)
 RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir \
        "openfactory[fastapi] @ git+https://github.com/openfactoryio/openfactory-core.git@${OFA_VERSION}" \
-    && pip install --no-cache-dir asyncua
+       "asyncua>=2.1.0,<3.0"
 
 # ---- final stage ----
 FROM python:3.12-slim
