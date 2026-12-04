@@ -1,8 +1,9 @@
 """ Unit tests for the OpenFactory Monitor application. """
 
+import asyncio
 from types import SimpleNamespace
-from unittest import TestCase
-from unittest.mock import Mock, patch
+from unittest import IsolatedAsyncioTestCase, TestCase
+from unittest.mock import AsyncMock, Mock, call, patch
 from apps.monitor.src import app as monitor_app
 
 
@@ -684,3 +685,138 @@ class TestMonitorShutdown(TestCase):
 
         self.app.deconnect_shdr_probe.assert_called_once_with()
         self.app.deconnect_opcua_probe.assert_called_once_with()
+
+
+class TestMonitorAsyncExecution(IsolatedAsyncioTestCase):
+    """ Tests for asynchronous metrics collection and the Monitor main loop. """
+
+    def setUp(self):
+        self.app = SimpleNamespace(
+            logger=Mock(),
+            asset_uuid="OPENFACTORY-MONITOR",
+            METRICS_UPDATE_INTERVAL=monitor_app.OpenFactoryMonitorApp.METRICS_UPDATE_INTERVAL,
+            _update_metrics_sync=Mock(),
+            update_metrics=AsyncMock(),
+            method=Mock(),
+            probe_event=None,
+            shdr_connector=None,
+            opcua_connector=None,
+            shdr=SimpleNamespace(start=AsyncMock()),
+            opcua=SimpleNamespace(start=AsyncMock()),
+        )
+
+    async def test_update_metrics(self):
+        """ Test delegation of synchronous metrics collection to a worker thread. """
+        to_thread = AsyncMock()
+        with patch.object(monitor_app, "asyncio", SimpleNamespace(to_thread=to_thread)):
+            await monitor_app.OpenFactoryMonitorApp.update_metrics(self.app)
+
+        to_thread.assert_awaited_once_with(self.app._update_metrics_sync)
+        self.app._update_metrics_sync.assert_not_called()
+
+    async def _run_main_loop(self, clock_values, timestamps):
+        """ Run a finite number of iterations and await all started probe tasks. """
+        monotonic = Mock(side_effect=clock_values)
+        sleep = AsyncMock(side_effect=[None] * (len(clock_values) - 1) + [asyncio.CancelledError()])
+        tasks = []
+
+        def create_task(coro):
+            task = asyncio.create_task(coro)
+            tasks.append(task)
+            return task
+
+        async_api = SimpleNamespace(sleep=sleep, create_task=Mock(side_effect=create_task))
+        try:
+            # Patch the module bindings, not the process-wide event loop clock or sleep.
+            with patch.object(monitor_app, "time", SimpleNamespace(monotonic=monotonic)), \
+                    patch.object(monitor_app, "asyncio", async_api), \
+                    patch.object(monitor_app, "current_timestamp", side_effect=timestamps) as timestamp:
+                with self.assertRaises(asyncio.CancelledError):
+                    await monitor_app.OpenFactoryMonitorApp.async_main_loop(self.app)
+
+            self.assertEqual(monotonic.call_count, len(clock_values))
+            self.assertEqual(timestamp.call_count, len(timestamps))
+            self.assertEqual(sleep.await_args_list, [call(1)] * len(clock_values))
+            # The mocked server start methods return immediately.
+            await asyncio.gather(*tasks)
+            return async_api.create_task.call_count
+        finally:
+            # Prevent leaked tasks even if an assertion or the main loop fails.
+            for task in tasks:
+                if not task.done():
+                    task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+
+    async def test_main_loop_periodic_updates_and_probes(self):
+        """
+        Test periodic metrics collection and probe emission.
+
+        Monotonic clock (seconds):
+            100       114  115       129  130
+             |         |    |         |    |
+           update      -  update      -  update
+
+        Attribute and command probes are emitted at every iteration.
+        """
+        clock_values = [100, 114, 115, 129, 130]
+        timestamps = [f"2026-01-01T00:00:0{i}Z" for i in range(5)]
+        update_iterations = []
+        emitted_events = []
+
+        def update_metrics():
+            update_iterations.append(self.app.method.call_count)
+
+        def emit_command(*args, **kwargs):
+            emitted_events.append(self.app.probe_event)
+
+        self.app.update_metrics.side_effect = update_metrics
+        self.app.method.side_effect = emit_command
+
+        tasks_started = await self._run_main_loop(clock_values, timestamps)
+
+        self.assertEqual(update_iterations, [0, 2, 4])
+        self.assertEqual(self.app.update_metrics.await_count, 3)
+        self.assertEqual(emitted_events, timestamps)
+        self.assertEqual(self.app.probe_event, timestamps[-1])
+        self.assertEqual(self.app.method.call_args_list, [
+            call("probe_cmd", sender_uuid=self.app.asset_uuid, args=[("probe", ts)])
+            for ts in timestamps
+        ])
+        self.assertEqual(tasks_started, 0)
+
+    async def _assert_probe_startup(self, opcua_enabled, shdr_enabled):
+        """ Verify that only enabled probe server tasks are started. """
+        self.app.opcua_connector = Mock() if opcua_enabled else None
+        self.app.shdr_connector = Mock() if shdr_enabled else None
+
+        tasks_started = await self._run_main_loop([100, 101], [
+            "2026-01-01T00:00:00Z", "2026-01-01T00:00:01Z",
+        ])
+
+        self.assertEqual(tasks_started, int(opcua_enabled) + int(shdr_enabled))
+        if opcua_enabled:
+            self.app.opcua.start.assert_called_once_with()
+            self.app.opcua.start.assert_awaited_once_with()
+        else:
+            self.app.opcua.start.assert_not_called()
+        if shdr_enabled:
+            self.app.shdr.start.assert_called_once_with()
+            self.app.shdr.start.assert_awaited_once_with()
+        else:
+            self.app.shdr.start.assert_not_called()
+
+    async def test_main_loop_without_connectors(self):
+        """ Test that disabled probe servers are not started. """
+        await self._assert_probe_startup(False, False)
+
+    async def test_main_loop_with_opcua_connector(self):
+        """ Test startup with only the OPC UA probe enabled. """
+        await self._assert_probe_startup(True, False)
+
+    async def test_main_loop_with_shdr_connector(self):
+        """ Test startup with only the SHDR probe enabled. """
+        await self._assert_probe_startup(False, True)
+
+    async def test_main_loop_with_both_connectors(self):
+        """ Test startup with both monitoring probes enabled. """
+        await self._assert_probe_startup(True, True)
