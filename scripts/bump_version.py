@@ -17,17 +17,19 @@ Arguments:
 
 Notes:
     - It will update the version and OpenFactory Core dependency in-place.
-    - The fastapi extra and unrelated dependencies are preserved.
+    - OpenFactory extras and unrelated dependencies are preserved.
     - If pyproject.toml or a required field or dependency is missing,
-      the script will exit with an error without writing changes.
+      or multiple Core dependencies are found, the script will exit with
+      an error without writing changes.
 
 Dependency:
     - Requires `tomlkit` to be installed:
-        pip install tomlkit
+        pip install -r scripts/requirements_scripts.txt
 """
 
 
 from pathlib import Path
+import re
 import sys
 from tomlkit import parse, dumps
 
@@ -52,23 +54,33 @@ def bump_version(version: str) -> None:
         print("ERROR: [project] section or version field not found.")
         sys.exit(1)
 
-    # Update version field
-    old_version = toml_doc["project"]["version"]
-    toml_doc["project"]["version"] = version
-
-    # Update OpenFactory Core dependency while preserving the fastapi extra
-    dependency_prefix = "openfactory[fastapi] @ git+https://github.com/openfactoryio/openfactory-core.git@"
+    # Locate the OpenFactory Core dependency independently of its extras
+    dependency_pattern = re.compile(
+        r"^(openfactory(?:\[[^\]]+\])?\s*@\s*"
+        r"git\+https://github\.com/openfactoryio/"
+        r"openfactory-core\.git@).+$"
+    )
     dependencies = toml_doc["project"].get("dependencies", [])
-    updated = False
-    for i, dep in enumerate(dependencies):
-        if dep.startswith(dependency_prefix):
-            dependencies[i] = f"{dependency_prefix}v{version}"
-            updated = True
-            break
+    matches = []
 
-    if not updated:
+    for i, dep in enumerate(dependencies):
+        match = dependency_pattern.fullmatch(dep)
+        if match:
+            matches.append((i, match.group(1)))
+
+    if not matches:
         print("ERROR: OpenFactory Core dependency not found — no update made.")
         sys.exit(1)
+
+    if len(matches) != 1:
+        print("ERROR: Multiple OpenFactory Core dependencies found — no update made.")
+        sys.exit(1)
+
+    # Update the version and dependency, preserving the existing extras
+    old_version = toml_doc["project"]["version"]
+    toml_doc["project"]["version"] = version
+    index, dependency_prefix = matches[0]
+    dependencies[index] = f"{dependency_prefix}v{version}"
 
     # Write back to file
     with pyproject_path.open("w", encoding="utf-8") as f:
