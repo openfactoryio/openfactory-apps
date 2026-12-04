@@ -1,0 +1,165 @@
+# Unit tests for the OpenFactory Monitor Prometheus recording rules.
+# Run from the repository root:
+#   promtool test rules tests/apps/monitor/test_monitor_rules.yml
+
+rule_files:
+  - ../../../apps/monitor/monitor_rules.yml
+
+evaluation_interval: 15s
+
+tests:
+  # Full, partial and zero availability at successive evaluations.
+  - name: Asset availability ratio
+    interval: 15s
+    input_series:
+      - series: 'openfactory_monitor_available_assets{instance="monitor:4000"}'
+        values: '10 8 0'
+      - series: 'openfactory_monitor_deployed_assets{instance="monitor:4000"}'
+        values: '10 10 10'
+    promql_expr_test:
+      - expr: openfactory_monitor:asset_availability_ratio
+        eval_time: 0s
+        exp_samples:
+          - labels: 'openfactory_monitor:asset_availability_ratio{component="monitor",instance="monitor:4000"}'
+            value: 1
+      - expr: openfactory_monitor:asset_availability_ratio
+        eval_time: 15s
+        exp_samples:
+          - labels: 'openfactory_monitor:asset_availability_ratio{component="monitor",instance="monitor:4000"}'
+            value: 0.8
+      - expr: openfactory_monitor:asset_availability_ratio
+        eval_time: 30s
+        exp_samples:
+          - labels: 'openfactory_monitor:asset_availability_ratio{component="monitor",instance="monitor:4000"}'
+            value: 0
+
+  # A previously recorded ratio must disappear when the denominator becomes zero.
+  - name: No deployed assets
+    interval: 15s
+    input_series:
+      - series: 'openfactory_monitor_available_assets{instance="monitor:4000"}'
+        values: '0 5 0'
+      - series: 'openfactory_monitor_deployed_assets{instance="monitor:4000"}'
+        values: '0 10 0'
+    promql_expr_test:
+      - expr: openfactory_monitor:asset_availability_ratio
+        eval_time: 0s
+        exp_samples: []
+      - expr: openfactory_monitor:asset_availability_ratio
+        eval_time: 15s
+        exp_samples:
+          - labels: 'openfactory_monitor:asset_availability_ratio{component="monitor",instance="monitor:4000"}'
+            value: 0.5
+      - expr: openfactory_monitor:asset_availability_ratio
+        eval_time: 30s
+        exp_samples: []
+
+  - name: Missing available assets metric
+    interval: 15s
+    input_series:
+      - series: 'openfactory_monitor_deployed_assets{instance="monitor:4000"}'
+        values: '10'
+    promql_expr_test:
+      - expr: openfactory_monitor:asset_availability_ratio
+        eval_time: 0s
+        exp_samples: []
+
+  - name: Missing deployed assets metric
+    interval: 15s
+    input_series:
+      - series: 'openfactory_monitor_available_assets{instance="monitor:4000"}'
+        values: '8'
+    promql_expr_test:
+      - expr: openfactory_monitor:asset_availability_ratio
+        eval_time: 0s
+        exp_samples: []
+
+  # Platform latency is the sum of Kafka and fan-out latency, in seconds.
+  - name: Platform latency
+    interval: 15s
+    input_series:
+      - series: 'openfactory_monitor_kafka_latency_seconds{instance="monitor:4000"}'
+        values: '0.125 0 0.5'
+      - series: 'openfactory_monitor_fan_out_layer_latency_seconds{instance="monitor:4000"}'
+        values: '0.25 0 0.125'
+    promql_expr_test:
+      - expr: openfactory_monitor:platform_latency_seconds
+        eval_time: 0s
+        exp_samples:
+          - labels: 'openfactory_monitor:platform_latency_seconds{component="monitor",instance="monitor:4000"}'
+            value: 0.375
+      - expr: openfactory_monitor:platform_latency_seconds
+        eval_time: 15s
+        exp_samples:
+          - labels: 'openfactory_monitor:platform_latency_seconds{component="monitor",instance="monitor:4000"}'
+            value: 0
+      - expr: openfactory_monitor:platform_latency_seconds
+        eval_time: 30s
+        exp_samples:
+          - labels: 'openfactory_monitor:platform_latency_seconds{component="monitor",instance="monitor:4000"}'
+            value: 0.625
+
+  - name: Missing Kafka latency metric
+    interval: 15s
+    input_series:
+      - series: 'openfactory_monitor_fan_out_layer_latency_seconds{instance="monitor:4000"}'
+        values: '0.25'
+    promql_expr_test:
+      - expr: openfactory_monitor:platform_latency_seconds
+        eval_time: 0s
+        exp_samples: []
+
+  - name: Missing fan-out latency metric
+    interval: 15s
+    input_series:
+      - series: 'openfactory_monitor_kafka_latency_seconds{instance="monitor:4000"}'
+        values: '0.125'
+    promql_expr_test:
+      - expr: openfactory_monitor:platform_latency_seconds
+        eval_time: 0s
+        exp_samples: []
+
+  # Rules must retain the instance and job labels and match only corresponding
+  # input series. Unmatched series must not produce additional samples.
+  - name: Multiple Monitor instances
+    interval: 15s
+    input_series:
+      - series: 'openfactory_monitor_available_assets{instance="monitor-a:4000",job="openfactory"}'
+        values: '8'
+      - series: 'openfactory_monitor_deployed_assets{instance="monitor-a:4000",job="openfactory"}'
+        values: '10'
+      - series: 'openfactory_monitor_kafka_latency_seconds{instance="monitor-a:4000",job="openfactory"}'
+        values: '0.125'
+      - series: 'openfactory_monitor_fan_out_layer_latency_seconds{instance="monitor-a:4000",job="openfactory"}'
+        values: '0.25'
+      - series: 'openfactory_monitor_available_assets{instance="monitor-b:4000",job="openfactory"}'
+        values: '5'
+      - series: 'openfactory_monitor_deployed_assets{instance="monitor-b:4000",job="openfactory"}'
+        values: '20'
+      - series: 'openfactory_monitor_kafka_latency_seconds{instance="monitor-b:4000",job="openfactory"}'
+        values: '0.5'
+      - series: 'openfactory_monitor_fan_out_layer_latency_seconds{instance="monitor-b:4000",job="openfactory"}'
+        values: '1'
+      - series: 'openfactory_monitor_available_assets{instance="monitor-c:4000",job="openfactory"}'
+        values: '3'
+      - series: 'openfactory_monitor_kafka_latency_seconds{instance="monitor-c:4000",job="openfactory"}'
+        values: '0.25'
+      - series: 'openfactory_monitor_deployed_assets{instance="monitor-d:4000",job="openfactory"}'
+        values: '10'
+      - series: 'openfactory_monitor_fan_out_layer_latency_seconds{instance="monitor-d:4000",job="openfactory"}'
+        values: '0.5'
+    promql_expr_test:
+      - expr: openfactory_monitor:asset_availability_ratio
+        eval_time: 0s
+        exp_samples:
+          - labels: 'openfactory_monitor:asset_availability_ratio{component="monitor",instance="monitor-a:4000",job="openfactory"}'
+            value: 0.8
+          - labels: 'openfactory_monitor:asset_availability_ratio{component="monitor",instance="monitor-b:4000",job="openfactory"}'
+            value: 0.25
+      - expr: openfactory_monitor:platform_latency_seconds
+        eval_time: 0s
+        exp_samples:
+          - labels: 'openfactory_monitor:platform_latency_seconds{component="monitor",instance="monitor-a:4000",job="openfactory"}'
+            value: 0.375
+          - labels: 'openfactory_monitor:platform_latency_seconds{component="monitor",instance="monitor-b:4000",job="openfactory"}'
+            value: 1.5

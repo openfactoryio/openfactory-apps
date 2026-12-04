@@ -16,3 +16,7 @@ jobs:
   unit-tests:
     name: Run Unit Tests
     uses: ./.github/workflows/unittests.yml
+
+  prometheus-tests:
+    name: Run Prometheus Tests
+    uses: ./.github/workflows/prometheus-tests.yml
