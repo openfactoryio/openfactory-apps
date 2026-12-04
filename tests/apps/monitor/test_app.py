@@ -378,3 +378,101 @@ class TestMonitorMetricsAggregation(TestCase):
         self.assertEqual(self.app.cmd_latency_data, [])
         self.assertEqual(self.app.opcua_latency_data, [])
         self.assertEqual(self.app.shdr_latency_data, [])
+
+
+class TestMonitorInitialization(TestCase):
+    """ Tests for Monitor initialization using the OpenFactory application test mode. """
+
+    def setUp(self):
+        self.enterContext(patch.dict("os.environ", {"APP_UUID": "OPENFACTORY-MONITOR"}, clear=True))
+        # The base application installs signal handlers even in test mode.
+        self.enterContext(patch("openfactory.apps.ofaapp.signal.signal"))
+        self.enterContext(patch("openfactory.apps.ofaapp.configure_logger"))
+        self.ksql = Mock()
+        self.openfactory = self.enterContext(patch.object(monitor_app, "OpenFactory"))
+        self.build_info = self.enterContext(patch.object(monitor_app.metrics.BUILD_INFO, "info"))
+        self.register_metrics = self.enterContext(patch.object(
+            monitor_app.OpenFactoryMonitorApp, "register_prometheus_metrics", autospec=True
+        ))
+        self.monitor_opcua = self.enterContext(patch.object(
+            monitor_app.OpenFactoryMonitorApp, "monitor_opcua_connector", autospec=True
+        ))
+        self.monitor_shdr = self.enterContext(patch.object(
+            monitor_app.OpenFactoryMonitorApp, "monitor_shdr_connector", autospec=True
+        ))
+
+    def create_app(self):
+        """ Instantiate the Monitor without connecting to external services. """
+        return monitor_app.OpenFactoryMonitorApp(
+            ksqlClient=self.ksql,
+            bootstrap_servers="mock-kafka:9092",
+            asset_router_url="http://mock-asset-router",
+            test_mode=True,
+        )
+
+    def test_default_initialization(self):
+        """ Test service configuration, buffers, probe subscription and metrics registration. """
+        app = self.create_app()
+
+        self.openfactory.assert_called_once_with(ksqlClient=self.ksql)
+        self.assertIs(app.ofa, self.openfactory.return_value)
+        self.assertEqual(app._attribute_callbacks["probe_event"], app.on_probe_event)
+        self.assertEqual(app.latency_data, [])
+        self.assertEqual(app.cmd_latency_data, [])
+        self.assertEqual(app.opcua_latency_data, [])
+        self.assertEqual(app.shdr_latency_data, [])
+        self.assertIsNone(app.opcua_connector)
+        self.assertIsNone(app.shdr_connector)
+        self.monitor_opcua.assert_not_called()
+        self.monitor_shdr.assert_not_called()
+        self.build_info.assert_called_once_with({"version": "UNKNOWN"})
+        self.register_metrics.assert_called_once_with(app, metrics_port=4000, metrics_path="/metrics")
+        self.assertEqual(app.prometheus_metrics_path.value, "/metrics")
+
+        routes = [route for route in app.api.routes if route.path == "/metrics"]
+        self.assertEqual(len(routes), 1)
+        self.assertIn("GET", routes[0].methods)
+        self.assertIs(routes[0].endpoint, monitor_app.metrics.metrics_endpoint)
+
+    def test_configured_build_version(self):
+        """ Test build information with an explicitly configured application version. """
+        with patch.dict("os.environ", {"APPLICATION_VERSION": "v1.2.3"}):
+            self.create_app()
+
+        self.build_info.assert_called_once_with({"version": "v1.2.3"})
+
+    def test_opcua_probe_enabled(self):
+        """ Test activation of the OPC UA probe only. """
+        with patch.dict("os.environ", {"OPCUA_PROBE": "true", "SHDR_PROBE": "false"}):
+            app = self.create_app()
+
+        self.monitor_opcua.assert_called_once_with(app)
+        self.monitor_shdr.assert_not_called()
+        self.assertIsNone(app.shdr_connector)
+
+    def test_shdr_probe_enabled(self):
+        """ Test activation of the SHDR probe only. """
+        with patch.dict("os.environ", {"OPCUA_PROBE": "false", "SHDR_PROBE": "true"}):
+            app = self.create_app()
+
+        self.monitor_shdr.assert_called_once_with(app)
+        self.monitor_opcua.assert_not_called()
+        self.assertIsNone(app.opcua_connector)
+
+    def test_both_probes_enabled(self):
+        """ Test simultaneous activation of both probes. """
+        with patch.dict("os.environ", {"OPCUA_PROBE": "true", "SHDR_PROBE": "true"}):
+            app = self.create_app()
+
+        self.monitor_opcua.assert_called_once_with(app)
+        self.monitor_shdr.assert_called_once_with(app)
+
+    def test_probe_flags_require_true(self):
+        """ Test that only the literal string 'true' enables a probe. """
+        with patch.dict("os.environ", {"OPCUA_PROBE": "TRUE", "SHDR_PROBE": "1"}):
+            app = self.create_app()
+
+        self.monitor_opcua.assert_not_called()
+        self.monitor_shdr.assert_not_called()
+        self.assertIsNone(app.opcua_connector)
+        self.assertIsNone(app.shdr_connector)
