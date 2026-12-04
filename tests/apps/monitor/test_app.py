@@ -557,3 +557,83 @@ class TestMonitorOPCUAConnector(TestCase):
             [operation[0] for operation in operations.mock_calls],
             ["close", "tear_down", "deregister"],
         )
+
+
+class TestMonitorSHDRConnector(TestCase):
+    """ Tests for the SHDR monitoring probe lifecycle. """
+
+    def setUp(self):
+        self.app = SimpleNamespace(
+            asset_uuid="OPENFACTORY-MONITOR",
+            ksql=Mock(),
+            bootstrap_servers="mock-kafka:9092",
+            logger=Mock(),
+            shdr_connector=Mock(),
+            shdr_asset=Mock(),
+            connect_shdr_probe=Mock(),
+            on_shdr_probe_event=Mock(),
+        )
+
+    def test_monitor_shdr_connector(self):
+        """ Test connector and server creation and probe asset subscription. """
+        with (
+            patch.object(monitor_app, "SHDRConnector") as connector,
+            patch.object(monitor_app, "SHDRServer") as server,
+            patch.object(monitor_app, "Asset") as asset,
+        ):
+            monitor_app.OpenFactoryMonitorApp.monitor_shdr_connector(self.app)
+
+        connector.assert_called_once_with(
+            deployment_strategy=None,
+            ksqlClient=self.app.ksql,
+            bootstrap_servers=self.app.bootstrap_servers,
+        )
+        self.assertIs(self.app.shdr_connector, connector.return_value)
+        server.assert_called_once_with(self.app.logger)
+        self.assertIs(self.app.shdr, server.return_value)
+        self.app.connect_shdr_probe.assert_called_once_with()
+        asset.assert_called_once_with(asset_uuid="SHDR-PROBE", ksqlClient=self.app.ksql)
+        self.assertIs(self.app.shdr_asset, asset.return_value)
+        self.app.shdr_asset.subscribe_to_attribute.assert_called_once_with(
+            attribute_id="probe", on_message=self.app.on_shdr_probe_event
+        )
+
+    def test_connect_shdr_probe(self):
+        """ Test device configuration, deployment and registration. """
+        with patch.object(monitor_app, "register_device_connector") as register:
+            monitor_app.OpenFactoryMonitorApp.connect_shdr_probe(self.app)
+
+        self.app.shdr_connector.deploy.assert_called_once()
+        device = self.app.shdr_connector.deploy.call_args.kwargs["device"]
+        self.assertIsInstance(device, monitor_app.Device)
+        self.assertEqual(device.uuid, "SHDR-PROBE")
+        schema = device.connector
+        self.assertIsInstance(schema, monitor_app.SHDRConnectorSchema)
+        self.assertEqual(schema.type, "shdr")
+        self.assertEqual(schema.host, "openfactory-monitor")
+        self.assertEqual(schema.port, 7878)
+        self.assertEqual(set(schema.data), {"probe"})
+        self.assertEqual(schema.data["probe"].tag, "Probe")
+        self.assertEqual(schema.data["probe"].type, "Events")
+        self.app.shdr_connector.deploy.assert_called_once_with(device=device, yaml_config_file="")
+        register.assert_called_once_with(device, self.app.ksql)
+        self.assertIs(register.call_args.args[0], device)
+
+    def test_deconnect_shdr_probe(self):
+        """ Test subscription closure, connector teardown and device deregistration. """
+        operations = Mock()
+        operations.attach_mock(self.app.shdr_asset.close, "close")
+        operations.attach_mock(self.app.shdr_connector.tear_down, "tear_down")
+        with patch.object(monitor_app, "deregister_device_connector") as deregister:
+            operations.attach_mock(deregister, "deregister")
+            monitor_app.OpenFactoryMonitorApp.deconnect_shdr_probe(self.app)
+
+        self.app.shdr_asset.close.assert_called_once_with()
+        self.app.shdr_connector.tear_down.assert_called_once_with(device_uuid="SHDR-PROBE")
+        deregister.assert_called_once_with(
+            device_uuid="SHDR-PROBE", bootstrap_servers=self.app.bootstrap_servers
+        )
+        self.assertEqual(
+            [operation[0] for operation in operations.mock_calls],
+            ["close", "tear_down", "deregister"],
+        )
