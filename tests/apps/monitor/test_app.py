@@ -637,3 +637,50 @@ class TestMonitorSHDRConnector(TestCase):
             [operation[0] for operation in operations.mock_calls],
             ["close", "tear_down", "deregister"],
         )
+
+
+class TestMonitorShutdown(TestCase):
+    """ Tests for conditional cleanup of monitoring probes at shutdown. """
+
+    def setUp(self):
+        self.app = SimpleNamespace(
+            shdr_connector=None,
+            opcua_connector=None,
+            deconnect_shdr_probe=Mock(),
+            deconnect_opcua_probe=Mock(),
+        )
+
+    def test_shutdown_without_connectors(self):
+        """ Test that no cleanup is performed when both probes are disabled. """
+        monitor_app.OpenFactoryMonitorApp.app_event_loop_stopped(self.app)
+
+        self.app.deconnect_shdr_probe.assert_not_called()
+        self.app.deconnect_opcua_probe.assert_not_called()
+
+    def test_shutdown_with_opcua_connector(self):
+        """ Test cleanup when only the OPC UA probe is enabled. """
+        self.app.opcua_connector = Mock()
+
+        monitor_app.OpenFactoryMonitorApp.app_event_loop_stopped(self.app)
+
+        self.app.deconnect_opcua_probe.assert_called_once_with()
+        self.app.deconnect_shdr_probe.assert_not_called()
+
+    def test_shutdown_with_shdr_connector(self):
+        """ Test cleanup when only the SHDR probe is enabled. """
+        self.app.shdr_connector = Mock()
+
+        monitor_app.OpenFactoryMonitorApp.app_event_loop_stopped(self.app)
+
+        self.app.deconnect_shdr_probe.assert_called_once_with()
+        self.app.deconnect_opcua_probe.assert_not_called()
+
+    def test_shutdown_with_both_connectors(self):
+        """ Test cleanup when both monitoring probes are enabled. """
+        self.app.shdr_connector = Mock()
+        self.app.opcua_connector = Mock()
+
+        monitor_app.OpenFactoryMonitorApp.app_event_loop_stopped(self.app)
+
+        self.app.deconnect_shdr_probe.assert_called_once_with()
+        self.app.deconnect_opcua_probe.assert_called_once_with()
