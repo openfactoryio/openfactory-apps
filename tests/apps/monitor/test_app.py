@@ -476,3 +476,84 @@ class TestMonitorInitialization(TestCase):
         self.monitor_shdr.assert_not_called()
         self.assertIsNone(app.opcua_connector)
         self.assertIsNone(app.shdr_connector)
+
+
+class TestMonitorOPCUAConnector(TestCase):
+    """ Tests for the OPC UA monitoring probe lifecycle. """
+
+    def setUp(self):
+        self.app = SimpleNamespace(
+            asset_uuid="OPENFACTORY-MONITOR",
+            ksql=Mock(),
+            bootstrap_servers="mock-kafka:9092",
+            logger=Mock(),
+            opcua_connector=Mock(),
+            opcua_asset=Mock(),
+            connect_opcua_probe=Mock(),
+            on_opcua_probe_event=Mock(),
+        )
+
+    def test_monitor_opcua_connector(self):
+        """ Test connector and server creation and probe asset subscription. """
+        with (
+            patch.object(monitor_app, "OPCUAConnector") as connector,
+            patch.object(monitor_app, "OPCUAServer") as server,
+            patch.object(monitor_app, "Asset") as asset,
+        ):
+            monitor_app.OpenFactoryMonitorApp.monitor_opcua_connector(self.app)
+
+        connector.assert_called_once_with(
+            deployment_strategy=None,
+            ksqlClient=self.app.ksql,
+            bootstrap_servers=self.app.bootstrap_servers,
+        )
+        self.assertIs(self.app.opcua_connector, connector.return_value)
+        server.assert_called_once_with(self.app.logger)
+        self.assertIs(self.app.opcua, server.return_value)
+        self.app.connect_opcua_probe.assert_called_once_with()
+        asset.assert_called_once_with(asset_uuid="OPCUA-PROBE", ksqlClient=self.app.ksql)
+        self.assertIs(self.app.opcua_asset, asset.return_value)
+        self.app.opcua_asset.subscribe_to_attribute.assert_called_once_with(
+            attribute_id="probe", on_message=self.app.on_opcua_probe_event
+        )
+
+    def test_connect_opcua_probe(self):
+        """ Test device configuration, deployment and registration. """
+        with patch.object(monitor_app, "register_device_connector") as register:
+            monitor_app.OpenFactoryMonitorApp.connect_opcua_probe(self.app)
+
+        self.app.opcua_connector.deploy.assert_called_once()
+        device = self.app.opcua_connector.deploy.call_args.kwargs["device"]
+        self.assertIsInstance(device, monitor_app.Device)
+        self.assertEqual(device.uuid, "OPCUA-PROBE")
+        schema = device.connector
+        self.assertIsInstance(schema, monitor_app.OPCUAConnectorSchema)
+        self.assertEqual(schema.type, "opcua")
+        self.assertEqual(schema.server.uri, "opc.tcp://openfactory-monitor:4840")
+        self.assertEqual(schema.server.subscription.publishing_interval, 10)
+        self.assertEqual(schema.server.subscription.sampling_interval, 0)
+        self.assertEqual(set(schema.variables), {"probe"})
+        self.assertEqual(schema.variables["probe"].browse_path, "0:Root/0:Objects/2:ProbeObject/2:Probe")
+        self.assertEqual(schema.variables["probe"].tag, "Probe")
+        self.app.opcua_connector.deploy.assert_called_once_with(device=device, yaml_config_file="")
+        register.assert_called_once_with(device, self.app.ksql)
+        self.assertIs(register.call_args.args[0], device)
+
+    def test_deconnect_opcua_probe(self):
+        """ Test subscription closure, connector teardown and device deregistration. """
+        operations = Mock()
+        operations.attach_mock(self.app.opcua_asset.close, "close")
+        operations.attach_mock(self.app.opcua_connector.tear_down, "tear_down")
+        with patch.object(monitor_app, "deregister_device_connector") as deregister:
+            operations.attach_mock(deregister, "deregister")
+            monitor_app.OpenFactoryMonitorApp.deconnect_opcua_probe(self.app)
+
+        self.app.opcua_asset.close.assert_called_once_with()
+        self.app.opcua_connector.tear_down.assert_called_once_with(device_uuid="OPCUA-PROBE")
+        deregister.assert_called_once_with(
+            device_uuid="OPCUA-PROBE", bootstrap_servers=self.app.bootstrap_servers
+        )
+        self.assertEqual(
+            [operation[0] for operation in operations.mock_calls],
+            ["close", "tear_down", "deregister"],
+        )
