@@ -1,0 +1,11 @@
+# Python bytecode and caches
+**/__pycache__
+**/*.pyc
+**/*.pyo
+**/.pytest_cache
+
+# Local development environments
+.venv/
+venv/
+.env
+.env.*
