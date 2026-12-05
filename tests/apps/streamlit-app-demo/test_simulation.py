@@ -23,8 +23,8 @@ class TestMachineSimulation(TestCase):
             counter: Expected resettable production count.
         """
         state = self.app.machine_snapshot()
-        self.assertAlmostEqual(state.temperature, temperature, places=7)
-        self.assertEqual(state.counter, counter)
+        self.assertAlmostEqual(state.temperature, temperature, places=7, msg=f"Expected temperature {temperature} at count {counter}")
+        self.assertEqual(state.counter, counter, msg=f"Expected production count {counter}")
         self.assertAlmostEqual(self.app.temperature.value, temperature, places=7)
         self.assertEqual(self.app.counter.value, counter)
 
@@ -39,9 +39,8 @@ class TestMachineSimulation(TestCase):
         self.app.start_machine()
         with patch.object(demo_app.random, "uniform") as fluctuation:
             for cycle, temperature in enumerate((28.0, 36.0, 44.0, 52.0, 60.0), start=1):
-                with self.subTest(cycle=cycle):
-                    self.app._simulate_machine_step()
-                    self.assert_measurements(temperature, cycle)
+                self.app._simulate_machine_step()
+                self.assert_measurements(temperature, cycle)
             fluctuation.assert_not_called()
 
     def test_fluctuation_within_operating_band(self) -> None:
@@ -51,9 +50,8 @@ class TestMachineSimulation(TestCase):
             self.app._simulate_machine_step()
         with patch.object(demo_app.random, "uniform", side_effect=[65.0, 55.0, 55.0]) as fluctuation:
             for cycle, temperature in enumerate((65.0, 60.0, 55.0), start=6):
-                with self.subTest(cycle=cycle):
-                    self.app._simulate_machine_step()
-                    self.assert_measurements(temperature, cycle)
+                self.app._simulate_machine_step()
+                self.assert_measurements(temperature, cycle)
             self.assertEqual(fluctuation.call_args_list, [call(55.0, 65.0)] * 3)
 
     def test_operating_band_never_below_ambient(self) -> None:
@@ -74,9 +72,8 @@ class TestMachineSimulation(TestCase):
             self.app._simulate_machine_step()
         self.app.stop_machine()
         for temperature in (39.0, 34.0, 29.0, 24.0, 20.0, 20.0):
-            with self.subTest(temperature=temperature):
-                self.app._simulate_machine_step()
-                self.assert_measurements(temperature, 3)
+            self.app._simulate_machine_step()
+            self.assert_measurements(temperature, 3)
 
     def test_restart_during_cooling(self) -> None:
         """ Restart heating from the current temperature and resume production. """

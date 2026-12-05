@@ -1,5 +1,6 @@
 """ Unit tests for machine initialization, operator controls and startup. """
 
+import os
 from pathlib import Path
 from unittest import TestCase
 from unittest.mock import Mock, call, patch
@@ -36,11 +37,10 @@ class TestDemoStreamlitApp(TestCase):
             "cooling_rate": (5.0, "Samples", "Machine.CoolingRate"),
         }
         for name, (value, kind, tag) in expected.items():
-            with self.subTest(attribute=name):
-                attribute = getattr(self.app, name)
-                self.assertEqual(attribute.value, value)
-                self.assertEqual(attribute.type, kind)
-                self.assertEqual(attribute.tag, tag)
+            attribute = getattr(self.app, name)
+            self.assertEqual(attribute.value, value, msg=f"{name}: value")
+            self.assertEqual(attribute.type, kind, msg=f"{name}: type")
+            self.assertEqual(attribute.tag, tag, msg=f"{name}: tag")
 
     def test_start_machine(self) -> None:
         """ Starting changes the operating state but does not itself produce a part. """
@@ -114,7 +114,9 @@ class TestApplicationStartup(TestCase):
             mock_ksql: Mocked ksqlDB client constructor.
             mock_app: Mocked demo application constructor.
         """
-        with patch.dict("os.environ", {}, clear=True):
+        with patch.dict(os.environ):
+            for key in ("KSQLDB_URL", "KAFKA_BROKER", "LOG_LEVEL"):
+                os.environ.pop(key, None)
             result = demo_app.create_app()
         mock_ksql.assert_called_once_with("http://localhost:8088")
         mock_app.assert_called_once_with(
@@ -140,7 +142,7 @@ class TestApplicationStartup(TestCase):
             "KAFKA_BROKER": "mock-kafka:9092",
             "LOG_LEVEL": "DEBUG",
         }
-        with patch.dict("os.environ", env, clear=True):
+        with patch.dict(os.environ, env):
             result = demo_app.create_app()
         mock_ksql.assert_called_once_with(env["KSQLDB_URL"])
         mock_app.assert_called_once_with(

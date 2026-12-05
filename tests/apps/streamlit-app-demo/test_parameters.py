@@ -41,12 +41,12 @@ class TestMachineParameters(TestCase):
         original_value = attribute.value
         original_timestamp = attribute.timestamp
         for value in (minimum - 0.001, -1.0, float('inf'), float('-inf'), float('nan')):
-            with self.subTest(parameter=name, value=value):
-                with self.assertRaises(ValueError):
-                    setter(value)
-                self.assertIs(self.app.machine_snapshot(), previous)
-                self.assertEqual(getattr(self.app, name).value, original_value)
-                self.assertEqual(getattr(self.app, name).timestamp, original_timestamp)
+            context = f"{name}={value!r}"
+            with self.assertRaises(ValueError, msg=context):
+                setter(value)
+            self.assertIs(self.app.machine_snapshot(), previous, msg=context)
+            self.assertEqual(getattr(self.app, name).value, original_value, msg=context)
+            self.assertEqual(getattr(self.app, name).timestamp, original_timestamp, msg=context)
         self.app.logger.info.assert_not_called()
 
     def assert_setting_unchanged(self, name: str, setter: Callable[[float], None]) -> None:

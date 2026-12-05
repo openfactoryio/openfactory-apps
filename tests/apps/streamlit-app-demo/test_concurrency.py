@@ -80,12 +80,12 @@ class TestMachineState(TestCase):
         )
         with patch.object(self.app, '_machine_ready', False):
             for name, command in commands:
-                with self.subTest(command=name):
-                    with self.assertRaisesRegex(RuntimeError, 'initialization is not complete'):
-                        command()
-                    self.assertIs(self.app.machine_snapshot(), previous)
-                    for field in previous._fields:
-                        self.assertEqual(getattr(self.app, field).value, getattr(previous, field))
+                with self.assertRaisesRegex(RuntimeError, 'initialization is not complete', msg=name):
+                    command()
+                self.assertIs(self.app.machine_snapshot(), previous, msg=name)
+                for field in previous._fields:
+                    self.assertEqual(getattr(self.app, field).value, getattr(previous, field),
+                                     msg=f'{name}: {field}')
         self.app.logger.info.assert_not_called()
 
 
