@@ -94,28 +94,27 @@ class TestSHDRServerExecution(IsolatedAsyncioTestCase):
         """ Test that connection errors during write or drain close the client. """
         for error in (ConnectionResetError, BrokenPipeError, ConnectionAbortedError):
             for operation in ("write", "drain"):
-                with self.subTest(error=error.__name__, operation=operation):
-                    self.writer.reset_mock(side_effect=True)
-                    self.logger.reset_mock()
-                    getattr(self.writer, operation).side_effect = error()
-                    sleep = AsyncMock(side_effect=AssertionError("Unexpected sleep after disconnection"))
-                    with patch.object(shdr, "current_timestamp", return_value="2026-01-01T00:00:00Z"), \
-                            patch.object(shdr, "asyncio", SimpleNamespace(sleep=sleep)):
-                        await self.server.handle_client(self.reader, self.writer)
+                self.writer.reset_mock(side_effect=True)
+                self.logger.reset_mock()
+                getattr(self.writer, operation).side_effect = error()
+                sleep = AsyncMock(side_effect=AssertionError("Unexpected sleep after disconnection"))
+                with patch.object(shdr, "current_timestamp", return_value="2026-01-01T00:00:00Z"), \
+                        patch.object(shdr, "asyncio", SimpleNamespace(sleep=sleep)):
+                    await self.server.handle_client(self.reader, self.writer)
 
-                    self.writer.write.assert_called_once_with(
-                        b"2026-01-01T00:00:00Z|probe|2026-01-01T00:00:00Z\n"
-                    )
-                    if operation == "write":
-                        self.writer.drain.assert_not_awaited()
-                    else:
-                        self.writer.drain.assert_awaited_once_with()
-                    sleep.assert_not_awaited()
-                    self.writer.close.assert_called_once_with()
-                    self.assertEqual(self.logger.info.call_args_list, [
-                        call("SHDR client connected: ('127.0.0.1', 12345)"),
-                        call("SHDR client disconnected: ('127.0.0.1', 12345)"),
-                    ])
+                self.writer.write.assert_called_once_with(
+                    b"2026-01-01T00:00:00Z|probe|2026-01-01T00:00:00Z\n"
+                )
+                if operation == "write":
+                    self.writer.drain.assert_not_awaited()
+                else:
+                    self.writer.drain.assert_awaited_once_with()
+                sleep.assert_not_awaited()
+                self.writer.close.assert_called_once_with()
+                self.assertEqual(self.logger.info.call_args_list, [
+                    call("SHDR client connected: ('127.0.0.1', 12345)"),
+                    call("SHDR client disconnected: ('127.0.0.1', 12345)"),
+                ])
 
     async def test_handle_client_unexpected_error(self):
         """ Test that unexpected errors propagate and the client is closed. """
