@@ -14,12 +14,18 @@ from openfactory.kafka import KSQLDBClient
 demo_app = import_module("apps.streamlit-app-demo.src.app")
 
 
-def create_test_app(test_case: TestCase) -> demo_app.DemoStreamlitApp:
+def create_test_app(
+    test_case: TestCase,
+    *,
+    metrics_registry: CollectorRegistry | None = None,
+) -> demo_app.DemoStreamlitApp:
     """
     Create an isolated machine without starting OpenFactory or Streamlit services.
 
     Args:
         test_case: Test case owning the fixture and its cleanup callbacks.
+        metrics_registry: Registry to expose to the caller for metric assertions.
+            A fresh registry is created when omitted.
 
     Returns:
         DemoStreamlitApp: Real application instance using local asset attributes
@@ -35,6 +41,9 @@ def create_test_app(test_case: TestCase) -> demo_app.DemoStreamlitApp:
     environment.start()
     test_case.addCleanup(environment.stop)
 
+    if metrics_registry is None:
+        metrics_registry = CollectorRegistry()
+
     # The framework registers process signal handlers even in test mode.
     with patch("openfactory.apps.ofaapp.signal.signal"), \
             patch("openfactory.apps.ofaapp.configure_logger", return_value=Mock()), \
@@ -44,6 +53,6 @@ def create_test_app(test_case: TestCase) -> demo_app.DemoStreamlitApp:
             bootstrap_servers="mock-kafka:9092",
             asset_router_url="http://mock-router",
             script_path=Path(demo_app.__file__).with_name("dashboard.py"),
-            metrics_registry=CollectorRegistry(),
+            metrics_registry=metrics_registry,
             test_mode=True,
         )
