@@ -31,13 +31,12 @@ class TestMonitorMetrics(TestCase):
     def test_metric_definitions(self):
         """ Verify the names and types of all Monitor metric definitions. """
         for attr, name in self.GAUGES.items():
-            with self.subTest(metric=name):
-                family, = getattr(metrics, attr).collect()
-                self.assertEqual(family.name, name)
-                self.assertEqual(family.type, "gauge")
-                sample, = family.samples
-                self.assertEqual(sample.name, name)
-                self.assertEqual(sample.labels, {})
+            family, = getattr(metrics, attr).collect()
+            self.assertEqual(family.name, name, msg=name)
+            self.assertEqual(family.type, "gauge", msg=name)
+            sample, = family.samples
+            self.assertEqual(sample.name, name, msg=name)
+            self.assertEqual(sample.labels, {}, msg=name)
 
         family, = metrics.BUILD_INFO.collect()
         self.assertEqual(family.name, "openfactory_monitor_build")
@@ -90,11 +89,10 @@ class TestMonitorMetrics(TestCase):
         # Ignore runtime metrics registered by other Prometheus collectors.
         self.assertEqual(set(families), set(expected))
         for name, (labels, value) in expected.items():
-            with self.subTest(metric=name):
-                family = families[name]
-                self.assertEqual(family.type, "gauge")
-                self.assertTrue(family.documentation)
-                sample, = family.samples
-                self.assertEqual(sample.name, name)
-                self.assertEqual(sample.labels, labels)
-                self.assertEqual(sample.value, value)
+            family = families[name]
+            self.assertEqual(family.type, "gauge", msg=name)
+            self.assertTrue(family.documentation, msg=name)
+            sample, = family.samples
+            self.assertEqual(sample.name, name, msg=name)
+            self.assertEqual(sample.labels, labels, msg=name)
+            self.assertEqual(sample.value, value, msg=name)

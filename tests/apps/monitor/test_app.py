@@ -362,8 +362,7 @@ class TestMonitorMetricsAggregation(TestCase):
         monitor_app.OpenFactoryMonitorApp._update_metrics_sync(self.app)
 
         for attribute, value in latency_attributes.items():
-            with self.subTest(attribute=attribute):
-                self.assertEqual(getattr(self.app, attribute), value)
+            self.assertEqual(getattr(self.app, attribute), value, msg=attribute)
 
         for gauge in (
             "APP_END_TO_END_LATENCY", "KSQLLATENCY", "INGESTION_LATENCY",
@@ -371,8 +370,7 @@ class TestMonitorMetricsAggregation(TestCase):
             "OPCUA_GATEWAY_LATENCY", "OPCUA_KAFKA_LATENCY", "SHDR_LATENCY",
             "SHDR_GATEWAY_LATENCY", "SHDR_KAFKA_LATENCY",
         ):
-            with self.subTest(gauge=gauge):
-                getattr(self.metrics, gauge).set.assert_not_called()
+            getattr(self.metrics, gauge).set.assert_not_called()
 
         self.assertEqual(self.app.metrics_last_update, "2026-01-01T00:00:15.000Z")
         self.assertEqual(self.app.latency_data, [])

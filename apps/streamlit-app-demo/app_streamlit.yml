@@ -1,0 +1,25 @@
+# ---------------------------------------------------------------------------------------
+# 🏭 OpenFactory configuration file for Streamlit-Demo-App 
+# ---------------------------------------------------------------------------------------
+# Environment variables:
+#
+# Optional:
+#   STREAMLIT_DEMO_APP_LOG_LEVEL         Log level (default: DEBUG)
+#   STREAMLIT_DEMO_APP_METRICS_ENDPOINT  Prometheus endpoint (default: /metrics)
+#
+# ---------------------------------------------------------------------------------------
+
+apps:
+
+  streamlit-app:
+    uuid: DEMO-STREAMLIT-APP
+    image: demo-streamlit-app
+    environment:
+      - LOG_LEVEL=${STREAMLIT_DEMO_APP_LOG_LEVEL:-DEBUG}
+      - METRICS_ENDPOINT=${STREAMLIT_DEMO_APP_METRICS_ENDPOINT:-/metrics}
+    routing:
+      expose: true
+      port: 4000
+      hostname: demo-streamlit-app
+    networks:
+      - factory-net
