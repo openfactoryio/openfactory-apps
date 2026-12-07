@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "openfactory-apps"
-version = "0.6.8rc2"
+version = "0.6.8"
 description = "Collection of OpenFactory applications"
 requires-python = ">=3.12"
 
 dependencies = [
     # OpenFactory framework (web framework versions are managed by Core)
-    "openfactory[fastapi,flask,streamlit] @ git+https://github.com/openfactoryio/openfactory-core.git@v0.6.8rc2",
+    "openfactory[fastapi,flask,streamlit] @ git+https://github.com/openfactoryio/openfactory-core.git@v0.6.8",
 
     # Industrial communication
     "asyncua>=2.1.0,<3.0",
